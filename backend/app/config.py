@@ -13,11 +13,8 @@ class Settings(BaseSettings):
     # Base de données : NEON_DATABASE_URL prioritaire (Neon Serverless PostgreSQL + pgvector),
     # sinon DATABASE_URL, sinon SQLite local pour démarrage sans configuration.
     NEON_DATABASE_URL: str = ""
-    DATABASE_URL: str = (
-        "sqlite:////tmp/kwan_ai.db"
-        if os.environ.get("VERCEL")
-        else "sqlite:///./kwan_ai.db"
-    )
+    POSTGRES_URL: str = ""
+    DATABASE_URL: str = ""
 
     # Stockage : "local" ou "supabase"
     STORAGE_PROVIDER: str = "local"
@@ -47,7 +44,17 @@ class Settings(BaseSettings):
 
     @property
     def effective_database_url(self) -> str:
-        raw = (self.NEON_DATABASE_URL or self.DATABASE_URL).strip()
+        default_sqlite = (
+            "sqlite:////tmp/kwan_ai.db"
+            if os.environ.get("VERCEL")
+            else "sqlite:///./kwan_ai.db"
+        )
+        raw = (
+            self.NEON_DATABASE_URL
+            or self.DATABASE_URL
+            or self.POSTGRES_URL
+            or default_sqlite
+        ).strip()
         if raw.startswith("postgres://"):
             raw = "postgresql+psycopg://" + raw[len("postgres://") :]
         elif raw.startswith("postgresql://") and "+psycopg" not in raw:
