@@ -1,0 +1,25 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: kwan_ai
+      POSTGRES_USER: kwan
+      POSTGRES_PASSWORD: kwan_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - kwan_pgdata:/var/lib/postgresql/data
+      - ./backend/sql/supabase_pgvector.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://kwan:kwan_dev_password@postgres:5432/kwan_ai
+      CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "8000:8000"
+    depends_on:
+      - postgres
+
+volumes:
+  kwan_pgdata:

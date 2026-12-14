@@ -1,0 +1,67 @@
+from functools import lru_cache
+from typing import List
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    APP_NAME: str = "KWAN IA API"
+    APP_VERSION: str = "1.1.0"
+
+    # Base de données : NEON_DATABASE_URL prioritaire (Neon Serverless PostgreSQL + pgvector),
+    # sinon DATABASE_URL, sinon SQLite local pour démarrage sans configuration.
+    NEON_DATABASE_URL: str = ""
+    DATABASE_URL: str = "sqlite:///./kwan_ai.db"
+
+    # Stockage : "local" ou "supabase"
+    STORAGE_PROVIDER: str = "local"
+    LOCAL_STORAGE_DIR: str = "./storage"
+    SUPABASE_URL: str = ""
+    SUPABASE_SERVICE_ROLE_KEY: str = ""
+    SUPABASE_STORAGE_BUCKET: str = "kwan-audio"
+
+    # Authentification JWT
+    JWT_SECRET_KEY: str = "kwan-ai-dev-secret-change-in-production"
+    JWT_ALGORITHM: str = "HS256"
+    JWT_EXPIRE_MINUTES: int = 1440
+
+    # Services vocaux modulaires (interfaces indépendantes)
+    ASR_PROVIDER: str = "honest_stub"
+    ASR_ENDPOINT_URL: str = ""
+    TTS_PROVIDER: str = "corpus_native"
+    TTS_ENDPOINT_URL: str = ""
+
+    # Intelligence artificielle (RAG + LLM)
+    LLM_PROVIDER: str = "grounded_local"
+    LLM_API_KEY: str = ""
+    LLM_BASE_URL: str = "https://api.openai.com/v1"
+    LLM_MODEL: str = "gpt-4o-mini"
+
+    CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
+
+    @property
+    def effective_database_url(self) -> str:
+        raw = (self.NEON_DATABASE_URL or self.DATABASE_URL).strip()
+        if raw.startswith("postgres://"):
+            raw = "postgresql+psycopg://" + raw[len("postgres://") :]
+        elif raw.startswith("postgresql://") and "+psycopg" not in raw:
+            raw = "postgresql+psycopg://" + raw[len("postgresql://") :]
+        return raw
+
+    @property
+    def cors_origins_list(self) -> List[str]:
+        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+
+    @property
+    def is_postgres(self) -> bool:
+        return self.effective_database_url.startswith("postgresql")
+
+    @property
+    def is_neon(self) -> bool:
+        return "neon.tech" in self.effective_database_url or bool(self.NEON_DATABASE_URL)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
