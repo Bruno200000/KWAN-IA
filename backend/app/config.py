@@ -13,7 +13,11 @@ class Settings(BaseSettings):
     # Base de données : NEON_DATABASE_URL prioritaire (Neon Serverless PostgreSQL + pgvector),
     # sinon DATABASE_URL, sinon SQLite local pour démarrage sans configuration.
     NEON_DATABASE_URL: str = ""
-    DATABASE_URL: str = "sqlite:///./kwan_ai.db"
+    DATABASE_URL: str = (
+        "sqlite:////tmp/kwan_ai.db"
+        if os.environ.get("VERCEL")
+        else "sqlite:///./kwan_ai.db"
+    )
 
     # Stockage : "local" ou "supabase"
     STORAGE_PROVIDER: str = "local"
