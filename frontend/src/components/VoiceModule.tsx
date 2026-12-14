@@ -527,7 +527,7 @@ export default function VoiceModule({
 
         <p className="mt-3 text-xs font-medium text-white">
           {isRecording
-            ? "Parlez en français ou en " + (activeLanguage?.name || "langue sélectionnée") + " · Cliquez pour envoyer"
+            ? "Parlez en français · Cliquez pour envoyer"
             : isProcessing
               ? "Traitement audio & vérification linguistique..."
               : "Appuyez pour parler avec KWAN"}
@@ -575,9 +575,11 @@ export default function VoiceModule({
                 <div className="mb-1 flex items-center justify-between text-[11px] uppercase tracking-[0.14em] text-[#A1A1A1]">
                   <span>Transcription / Entrée</span>
                   <span className="font-mono text-[10px] text-[#C6F000]">
-                    {displayedResult?.asr_supported_for_language
-                      ? "ASR actif"
-                      : "Corpus ASR en construction"}
+                    {displayedResult?.asr_status === "assisted_text_input"
+                      ? "Français transcrit par le navigateur"
+                      : displayedResult?.asr_supported_for_language
+                        ? "ASR natif actif"
+                        : "ASR des langues locales en construction"}
                   </span>
                 </div>
                 <p className="text-xs leading-relaxed text-white/90">{displayedTranscription}</p>

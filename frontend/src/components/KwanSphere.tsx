@@ -547,8 +547,9 @@ export default function KwanSphere({
         </div>
 
         <p className="text-xs leading-relaxed text-[#A1A1A1]">
-          Parlez naturellement en <span className="text-white">{activeLanguageName}</span> ou en
-          français : dès que vous arrêtez de parler, la sphère vous répond automatiquement.
+          Pendant que KWAN parle, appuyez sur le micro pour l&apos;interrompre. Posez votre question
+          en français : le navigateur la transcrit et KWAN répond dès que vous avez fini. La
+          reconnaissance des langues locales est en cours de développement.
         </p>
 
         <label className="inline-flex cursor-pointer items-center gap-2 text-[11px] text-[#A1A1A1]">
