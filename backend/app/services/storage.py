@@ -23,7 +23,6 @@ class BaseStorageService(ABC):
 class LocalStorageService(BaseStorageService):
     def __init__(self, base_dir: str):
         self.base_path = Path(base_dir).resolve()
-        self.base_path.mkdir(parents=True, exist_ok=True)
 
     def save_bytes(self, folder: str, filename: str, content: bytes, content_type: str) -> str:
         safe_folder = folder.strip("/\\")

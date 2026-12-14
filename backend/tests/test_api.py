@@ -34,6 +34,19 @@ def _dummy_wav() -> bytes:
     return buf.getvalue()
 
 
+def test_local_storage_does_not_create_directory_until_writing(tmp_path: Path):
+    from app.services.storage import LocalStorageService
+
+    storage_dir = tmp_path / "not-created"
+    storage = LocalStorageService(str(storage_dir))
+
+    assert storage.get_public_url("audio/sample.wav") == "/api/storage/audio/sample.wav"
+    assert not storage_dir.exists()
+
+    storage.save_bytes("audio", "sample.wav", b"audio", "audio/wav")
+    assert storage_dir.is_dir()
+
+
 def test_health_and_seeded_languages(client: TestClient):
     res = client.get("/api/health")
     assert res.status_code == 200
