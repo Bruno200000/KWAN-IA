@@ -16,7 +16,11 @@ export function getClientSessionId(): string {
   const key = "kwan_client_session_id";
   let sid = window.localStorage.getItem(key);
   if (!sid) {
-    sid = `kwan-${crypto.randomUUID()}`;
+    const uid =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    sid = `kwan-${uid}`;
     window.localStorage.setItem(key, sid);
   }
   return sid;
