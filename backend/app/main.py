@@ -64,12 +64,22 @@ app.include_router(admin.router)
 
 
 @app.exception_handler(OperationalError)
-async def db_operational_error_handler(_: Request, __: OperationalError):
+async def db_operational_error_handler(_: Request, exc: OperationalError):
     engine.dispose()
     return JSONResponse(
         status_code=503,
         content={
-            "detail": "La base de données Neon est en cours de réveil ou momentanément indisponible. Réessayez dans un instant."
+            "detail": f"Erreur de connexion Neon ({type(exc).__name__}): {exc}"
+        },
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(_: Request, exc: Exception):
+    return JSONResponse(
+        status_code=500,
+        content={
+            "detail": f"Backend {type(exc).__name__}: {exc}"
         },
     )
 
