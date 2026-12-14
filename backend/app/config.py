@@ -1,4 +1,5 @@
 from functools import lru_cache
+import os
 from typing import List
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -16,7 +17,7 @@ class Settings(BaseSettings):
 
     # Stockage : "local" ou "supabase"
     STORAGE_PROVIDER: str = "local"
-    LOCAL_STORAGE_DIR: str = "./storage"
+    LOCAL_STORAGE_DIR: str = "/tmp/kwan-storage" if os.environ.get("VERCEL") else "./storage"
     SUPABASE_URL: str = ""
     SUPABASE_SERVICE_ROLE_KEY: str = ""
     SUPABASE_STORAGE_BUCKET: str = "kwan-audio"
@@ -51,7 +52,11 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins_list(self) -> List[str]:
-        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+        origins = [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+        vercel_url = os.environ.get("VERCEL_URL", "").strip()
+        if vercel_url:
+            origins.append(f"https://{vercel_url}")
+        return origins
 
     @property
     def is_postgres(self) -> bool:
