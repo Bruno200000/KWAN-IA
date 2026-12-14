@@ -4,6 +4,7 @@ import mimetypes
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
+from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
 from app.config import get_settings
@@ -17,14 +18,24 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    Base.metadata.create_all(bind=engine)
+    already_seeded = False
     if settings.is_postgres:
-        ensure_pgvector_ready()
-    db = SessionLocal()
-    try:
-        seed_database(db)
-    finally:
-        db.close()
+        try:
+            with engine.connect() as conn:
+                res = conn.execute(text("SELECT COUNT(*) FROM languages")).scalar()
+                already_seeded = bool(res and res > 0)
+        except Exception:
+            already_seeded = False
+
+    if not already_seeded:
+        Base.metadata.create_all(bind=engine)
+        if settings.is_postgres:
+            ensure_pgvector_ready()
+        db = SessionLocal()
+        try:
+            seed_database(db)
+        finally:
+            db.close()
     yield
 
 
