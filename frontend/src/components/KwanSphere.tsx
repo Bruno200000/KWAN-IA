@@ -110,6 +110,16 @@ export default function KwanSphere({
   }, []);
 
   useEffect(() => {
+    const interruptPlayback = () => {
+      audioElRef.current?.pause();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      setSphereSpeaking(false);
+    };
+    window.addEventListener("kwan-interrupt", interruptPlayback);
+    return () => window.removeEventListener("kwan-interrupt", interruptPlayback);
+  }, []);
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -277,6 +287,7 @@ export default function KwanSphere({
   };
 
   const startSphereConversation = async () => {
+    window.dispatchEvent(new Event("kwan-interrupt"));
     stopSpeaking();
     setErrorMsg(null);
     stoppingRef.current = false;
@@ -421,6 +432,7 @@ export default function KwanSphere({
     e.preventDefault();
     const q = quickPrompt.trim();
     if (!q || sphereProcessing) return;
+    window.dispatchEvent(new Event("kwan-interrupt"));
     setErrorMsg(null);
     setQuickPrompt("");
     setSphereProcessing(true);
@@ -500,7 +512,9 @@ export default function KwanSphere({
             ) : (
               <>
                 <Mic className="h-3.5 w-3.5" />
-                Cliquez sur la sphère pour converser ({activeLanguageName})
+                {sphereSpeaking
+                  ? "Interrompre KWAN et poser une question"
+                  : `Cliquez sur la sphère pour converser (${activeLanguageName})`}
               </>
             )}
           </button>

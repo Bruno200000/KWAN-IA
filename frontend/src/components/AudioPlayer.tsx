@@ -33,6 +33,18 @@ export default function AudioPlayer({
     };
   }, []);
 
+  useEffect(() => {
+    const interruptPlayback = () => {
+      audioRef.current?.pause();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      setPlaying(false);
+      setProgress(0);
+      onPlayStateChange?.(false);
+    };
+    window.addEventListener("kwan-interrupt", interruptPlayback);
+    return () => window.removeEventListener("kwan-interrupt", interruptPlayback);
+  }, [onPlayStateChange]);
+
   const togglePlay = () => {
     if (audioUrl) {
       if (!audioRef.current || audioRef.current.src !== new URL(audioUrl, window.location.origin).href) {

@@ -134,6 +134,44 @@ def test_rag_verified_and_unverified_honesty(client: TestClient):
     assert "n'invente jamais" in data_unknown["reply"].lower() or "pas encore" in data_unknown["reply"].lower()
 
 
+def test_platform_questions_use_published_knowledge(client: TestClient):
+    languages = client.post(
+        "/api/chat",
+        json={
+            "message": "Quelles langues puis-je apprendre sur cette plateforme ?",
+            "language_slug": "tagbana",
+        },
+    )
+    assert languages.status_code == 200
+    assert "7 langues publiées" in languages.json()["reply"]
+    assert "Tagbana" in languages.json()["reply"]
+    assert "Baoulé" in languages.json()["reply"]
+
+    baoule = client.post(
+        "/api/chat",
+        json={"message": "Le Baoulé est-il disponible ici ?", "language_slug": "tagbana"},
+    )
+    assert baoule.status_code == 200
+    assert "Oui, le Baoulé est disponible" in baoule.json()["reply"]
+
+    mission = client.post(
+        "/api/chat",
+        json={"message": "Pourquoi cette plateforme existe ?", "language_slug": "tagbana"},
+    )
+    assert mission.status_code == 200
+    assert "préserver" in mission.json()["reply"].lower()
+
+    translation = client.post(
+        "/api/chat",
+        json={
+            "message": "Comment dit-on apprendre en Tagbana ?",
+            "language_slug": "tagbana",
+        },
+    )
+    assert translation.status_code == 200
+    assert "langues publiées" not in translation.json()["reply"]
+
+
 def test_voice_converse_honest_asr_and_storage(client: TestClient):
     wav = _dummy_wav()
     res = client.post(
@@ -151,6 +189,17 @@ def test_voice_converse_honest_asr_and_storage(client: TestClient):
     audio_res = client.get(body["uploaded_audio_url"])
     assert audio_res.status_code == 200
     assert len(audio_res.content) == len(wav)
+
+    voice_question = client.post(
+        "/api/voice/converse",
+        files={"file": ("sample.wav", wav, "audio/wav")},
+        data={
+            "language_slug": "tagbana",
+            "fallback_text": "Quelles langues sont disponibles sur la plateforme ?",
+        },
+    )
+    assert voice_question.status_code == 200
+    assert "7 langues publiées" in voice_question.json()["kwan_reply"]
 
 
 def test_learning_lessons_quiz_and_progress(client: TestClient):

@@ -18,6 +18,20 @@ interface MessageItem {
   audioUrl?: string | null;
 }
 
+interface BrowserSpeechRecognition {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: {
+    results: ArrayLike<{ 0: { transcript: string }; isFinal: boolean }>;
+  }) => void) | null;
+  onend: (() => void) | null;
+  onerror: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
 const QUICK_PROMPTS = [
   "Comment dit-on bonjour le matin en Tagbana ?",
   "Quelle est la réponse traditionnelle d'un homme à une salutation ?",
@@ -45,9 +59,25 @@ export default function AssistantPage() {
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const speechRecognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const recognizedTextRef = useRef("");
+  const recognitionDoneRef = useRef<Promise<void> | null>(null);
+  const resolveRecognitionRef = useRef<(() => void) | null>(null);
+  const unmountingRef = useRef(false);
 
   useEffect(() => {
     kwanApi.getLanguages().then(setLanguages).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      unmountingRef.current = true;
+      speechRecognitionRef.current?.stop();
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        recorderRef.current.stop();
+      }
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+    };
   }, []);
 
   const currentLang = languages.find((l) => l.slug === selectedLang);
@@ -61,6 +91,7 @@ export default function AssistantPage() {
     const trimmed = text.trim();
     if (!trimmed || loading) return;
 
+    window.dispatchEvent(new Event("kwan-interrupt"));
     const userMsg: MessageItem = {
       id: `u-${Date.now()}`,
       role: "user",
@@ -107,27 +138,75 @@ export default function AssistantPage() {
 
   const toggleVoice = async () => {
     if (recording) {
+      try {
+        speechRecognitionRef.current?.stop();
+      } catch {
+        // Recognition may already have stopped after a browser error.
+      }
       recorderRef.current?.stop();
       streamRef.current?.getTracks().forEach((t) => t.stop());
       setRecording(false);
       return;
     }
     try {
+      window.dispatchEvent(new Event("kwan-interrupt"));
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
+      recognizedTextRef.current = "";
       const chunks: Blob[] = [];
       const rec = new MediaRecorder(stream);
+      const SpeechCtor =
+        (window as unknown as { SpeechRecognition?: new () => BrowserSpeechRecognition })
+          .SpeechRecognition ||
+        (window as unknown as { webkitSpeechRecognition?: new () => BrowserSpeechRecognition })
+          .webkitSpeechRecognition;
+      if (SpeechCtor) {
+        const recognition = new SpeechCtor();
+        recognition.lang = "fr-FR";
+        recognition.continuous = true;
+        recognition.interimResults = false;
+        recognition.maxAlternatives = 1;
+        recognitionDoneRef.current = new Promise((resolve) => {
+          resolveRecognitionRef.current = resolve;
+        });
+        recognition.onresult = (event) => {
+          const transcripts: string[] = [];
+          for (let i = 0; i < event.results.length; i++) {
+            if (event.results[i].isFinal) {
+              transcripts.push(event.results[i][0].transcript);
+            }
+          }
+          recognizedTextRef.current = transcripts.join(" ").trim();
+        };
+        const finishRecognition = () => resolveRecognitionRef.current?.();
+        recognition.onend = finishRecognition;
+        recognition.onerror = finishRecognition;
+        try {
+          recognition.start();
+          speechRecognitionRef.current = recognition;
+        } catch {
+          finishRecognition();
+        }
+      }
       rec.ondataavailable = (e) => {
         if (e.data.size > 0) chunks.push(e.data);
       };
       rec.onstop = async () => {
+        if (unmountingRef.current) return;
         setLoading(true);
         try {
+          if (recognitionDoneRef.current) {
+            await Promise.race([
+              recognitionDoneRef.current,
+              new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+            ]);
+          }
           const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
           const res = await kwanApi.voiceConverse(
             blob,
             selectedLang,
-            selectedVariety || undefined
+            selectedVariety || undefined,
+            recognizedTextRef.current || undefined
           );
           setMessages((prev) => [
             ...prev,
@@ -142,7 +221,20 @@ export default function AssistantPage() {
               audioUrl: res.tts_audio_url,
             },
           ]);
+        } catch (err) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `voice-err-${Date.now()}`,
+              role: "assistant",
+              content:
+                err instanceof Error ? err.message : "Impossible de traiter le message vocal.",
+            },
+          ]);
         } finally {
+          speechRecognitionRef.current = null;
+          recognitionDoneRef.current = null;
+          resolveRecognitionRef.current = null;
           setLoading(false);
         }
       };
@@ -150,6 +242,8 @@ export default function AssistantPage() {
       rec.start();
       setRecording(true);
     } catch {
+      speechRecognitionRef.current?.stop();
+      streamRef.current?.getTracks().forEach((t) => t.stop());
       setMessages((prev) => [
         ...prev,
         {
@@ -313,7 +407,11 @@ export default function AssistantPage() {
                 ? "bg-red-500 text-white"
                 : "border border-[#C6F000]/40 bg-[#151815] text-[#C6F000] hover:bg-[#C6F000] hover:text-[#080A08]"
             }`}
-            aria-label={recording ? "Arrêter le micro" : "Parler à l'assistant"}
+            aria-label={
+              recording
+                ? "Arrêter le micro"
+                : "Parler à l'assistant et interrompre la réponse en cours"
+            }
           >
             {recording ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-5 w-5" />}
           </button>

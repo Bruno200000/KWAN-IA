@@ -13,6 +13,7 @@ from app.models import (
 from app.schemas import VerifiedCitation, VoiceConverseOut
 from app.services.asr import get_asr_service
 from app.services.llm import _detect_translation_intent, get_llm_service
+from app.services.platform_knowledge import answer_platform_question
 from app.services.rag import LinguisticRAGService
 from app.services.storage import get_storage_service
 from app.services.tts import get_tts_service
@@ -111,27 +112,29 @@ async def voice_converse(
     grammar_matches = []
 
     if rag_query:
-        rag = LinguisticRAGService()
-        rag_res = rag.retrieve(
-            db=db,
-            query=rag_query,
-            language_slug=lang.slug,
-            variety_slug=variety.slug if variety else None,
-        )
-        vocab_matches = rag_res["vocab_matches"]
-        grammar_matches = rag_res["grammar_matches"]
+        kwan_reply = answer_platform_question(db, rag_query, lang.slug)
+        if not kwan_reply:
+            rag = LinguisticRAGService()
+            rag_res = rag.retrieve(
+                db=db,
+                query=rag_query,
+                language_slug=lang.slug,
+                variety_slug=variety.slug if variety else None,
+            )
+            vocab_matches = rag_res["vocab_matches"]
+            grammar_matches = rag_res["grammar_matches"]
 
-        llm = get_llm_service()
-        kwan_reply = llm.generate_grounded_reply(
-            user_query=rag_query,
-            language_name=lang.name,
-            variety_name=variety.name if variety else None,
-            cultural_notes=lang.cultural_notes,
-            vocab_matches=vocab_matches,
-            grammar_matches=grammar_matches,
-            is_translation_request=_detect_translation_intent(rag_query),
-            language_slug=lang.slug,
-        )
+            llm = get_llm_service()
+            kwan_reply = llm.generate_grounded_reply(
+                user_query=rag_query,
+                language_name=lang.name,
+                variety_name=variety.name if variety else None,
+                cultural_notes=lang.cultural_notes,
+                vocab_matches=vocab_matches,
+                grammar_matches=grammar_matches,
+                is_translation_request=_detect_translation_intent(rag_query),
+                language_slug=lang.slug,
+            )
     else:
         opener = {
             "tagbana": "Fo gnin nän !",

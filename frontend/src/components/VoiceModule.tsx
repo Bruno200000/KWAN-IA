@@ -30,6 +30,20 @@ interface VoiceModuleProps {
   }) => void;
 }
 
+interface BrowserSpeechRecognition {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: {
+    results: ArrayLike<{ 0: { transcript: string }; isFinal: boolean }>;
+  }) => void) | null;
+  onend: (() => void) | null;
+  onerror: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
 export default function VoiceModule({
   languages,
   selectedLangSlug,
@@ -69,6 +83,10 @@ export default function VoiceModule({
   const rafRef = useRef<number>(0);
   const chunksRef = useRef<Blob[]>([]);
   const resultAudioRef = useRef<HTMLAudioElement | null>(null);
+  const speechRecognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const recognizedTextRef = useRef("");
+  const recognitionDoneRef = useRef<Promise<void> | null>(null);
+  const resolveRecognitionRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     return () => {
@@ -76,10 +94,21 @@ export default function VoiceModule({
       streamRef.current?.getTracks().forEach((t) => t.stop());
       audioCtxRef.current?.close().catch(() => {});
       resultAudioRef.current?.pause();
+      speechRecognitionRef.current?.stop();
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
     };
+  }, []);
+
+  useEffect(() => {
+    const stopPlayback = () => {
+      resultAudioRef.current?.pause();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      setIsPlayingResult(false);
+    };
+    window.addEventListener("kwan-interrupt", stopPlayback);
+    return () => window.removeEventListener("kwan-interrupt", stopPlayback);
   }, []);
 
   const syncActivity = (
@@ -97,6 +126,11 @@ export default function VoiceModule({
   };
 
   const stopRecording = () => {
+    try {
+      speechRecognitionRef.current?.stop();
+    } catch {
+      // Recognition may already have stopped after a browser error.
+    }
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
       mediaRecorderRef.current.stop();
     }
@@ -108,8 +142,19 @@ export default function VoiceModule({
     syncActivity(0, false, true, false);
   };
 
+  const interruptPlayback = () => {
+    resultAudioRef.current?.pause();
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("kwan-interrupt"));
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    }
+    setIsPlayingResult(false);
+    syncActivity(0, false, false, false);
+  };
+
   const startRecording = async () => {
     setErrorMsg(null);
+    interruptPlayback();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setErrorMsg(
         "L'accès au microphone n'est pas disponible sur ce navigateur. Utilisez le champ texte assisté ci-dessous."
@@ -126,6 +171,7 @@ export default function VoiceModule({
         },
       });
       streamRef.current = stream;
+      recognizedTextRef.current = "";
 
       const AudioContextCtor =
         window.AudioContext ||
@@ -165,6 +211,40 @@ export default function VoiceModule({
         : new MediaRecorder(stream);
 
       chunksRef.current = [];
+      const SpeechCtor =
+        (window as unknown as { SpeechRecognition?: new () => BrowserSpeechRecognition })
+          .SpeechRecognition ||
+        (window as unknown as { webkitSpeechRecognition?: new () => BrowserSpeechRecognition })
+          .webkitSpeechRecognition;
+      if (SpeechCtor) {
+        const recognition = new SpeechCtor();
+        recognition.lang = "fr-FR";
+        recognition.continuous = true;
+        recognition.interimResults = false;
+        recognition.maxAlternatives = 1;
+        recognitionDoneRef.current = new Promise((resolve) => {
+          resolveRecognitionRef.current = resolve;
+        });
+        recognition.onresult = (event) => {
+          const transcripts: string[] = [];
+          for (let i = 0; i < event.results.length; i++) {
+            if (event.results[i].isFinal) {
+              transcripts.push(event.results[i][0].transcript);
+            }
+          }
+          recognizedTextRef.current = transcripts.join(" ").trim();
+        };
+        const finishRecognition = () => resolveRecognitionRef.current?.();
+        recognition.onend = finishRecognition;
+        recognition.onerror = finishRecognition;
+        try {
+          recognition.start();
+          speechRecognitionRef.current = recognition;
+        } catch {
+          finishRecognition();
+        }
+      }
+
       recorder.ondataavailable = (ev) => {
         if (ev.data.size > 0) chunksRef.current.push(ev.data);
       };
@@ -174,11 +254,17 @@ export default function VoiceModule({
         syncActivity(0, false, true, false);
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
         try {
+          if (recognitionDoneRef.current) {
+            await Promise.race([
+              recognitionDoneRef.current,
+              new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+            ]);
+          }
           const res = await kwanApi.voiceConverse(
             blob,
             selectedLangSlug,
             selectedVarietySlug || undefined,
-            assistInput.trim() || undefined
+            recognizedTextRef.current || assistInput.trim() || undefined
           );
           setVoiceResult(res);
           setTranscription(res.transcription);
@@ -188,6 +274,9 @@ export default function VoiceModule({
             err instanceof Error ? err.message : "Impossible de traiter l'enregistrement audio."
           );
         } finally {
+          speechRecognitionRef.current = null;
+          recognitionDoneRef.current = null;
+          resolveRecognitionRef.current = null;
           setIsProcessing(false);
           syncActivity(0, false, false, false);
         }
@@ -209,6 +298,7 @@ export default function VoiceModule({
     e.preventDefault();
     const query = assistInput.trim();
     if (!query) return;
+    interruptPlayback();
     setErrorMsg(null);
     setIsProcessing(true);
     syncActivity(0.25, false, true, false);
@@ -387,7 +477,11 @@ export default function VoiceModule({
                 ? "bg-white text-[#080A08] shadow-[0_0_32px_rgba(255,255,255,0.45)]"
                 : "bg-[#C6F000] text-[#080A08] kwan-glow hover:scale-105 hover:bg-[#d7ff26]"
             } disabled:opacity-60`}
-            aria-label={isRecording ? "Arrêter l'enregistrement" : "Appuyez pour parler avec KWAN"}
+            aria-label={
+              isRecording
+                ? "Arrêter l'enregistrement"
+                : "Parler avec KWAN et interrompre la réponse en cours"
+            }
           >
             {isProcessing ? (
               <Loader2 className="h-6 w-6 animate-spin" />
@@ -433,7 +527,7 @@ export default function VoiceModule({
 
         <p className="mt-3 text-xs font-medium text-white">
           {isRecording
-            ? "Enregistrement actif · Cliquez pour envoyer à KWAN"
+            ? "Parlez en français ou en " + (activeLanguage?.name || "langue sélectionnée") + " · Cliquez pour envoyer"
             : isProcessing
               ? "Traitement audio & vérification linguistique..."
               : "Appuyez pour parler avec KWAN"}
