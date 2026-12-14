@@ -85,6 +85,6 @@ def get_storage_service() -> BaseStorageService:
             url=settings.SUPABASE_URL,
             service_key=settings.SUPABASE_SERVICE_ROLE_KEY,
             bucket=settings.SUPABASE_STORAGE_BUCKET,
-            fallback_dir=settings.LOCAL_STORAGE_DIR,
+            fallback_dir=settings.effective_local_storage_dir,
         )
-    return LocalStorageService(settings.LOCAL_STORAGE_DIR)
+    return LocalStorageService(settings.effective_local_storage_dir)

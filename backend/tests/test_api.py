@@ -47,6 +47,14 @@ def test_local_storage_does_not_create_directory_until_writing(tmp_path: Path):
     assert storage_dir.is_dir()
 
 
+def test_settings_uses_writable_storage_for_vercel_task_path():
+    from app.config import Settings
+
+    settings = Settings(LOCAL_STORAGE_DIR="/var/task/storage")
+
+    assert settings.effective_local_storage_dir == "/tmp/kwan-storage"
+
+
 def test_health_and_seeded_languages(client: TestClient):
     res = client.get("/api/health")
     assert res.status_code == 200

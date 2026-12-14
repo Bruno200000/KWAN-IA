@@ -1,5 +1,6 @@
 from functools import lru_cache
 import os
+from pathlib import Path
 from typing import List
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -22,6 +23,14 @@ class Settings(BaseSettings):
     SUPABASE_URL: str = ""
     SUPABASE_SERVICE_ROLE_KEY: str = ""
     SUPABASE_STORAGE_BUCKET: str = "kwan-audio"
+
+    @property
+    def effective_local_storage_dir(self) -> str:
+        storage_path = Path(self.LOCAL_STORAGE_DIR).expanduser().resolve()
+        vercel_task_dir = Path("/var/task").resolve()
+        if storage_path == vercel_task_dir or vercel_task_dir in storage_path.parents:
+            return "/tmp/kwan-storage"
+        return str(storage_path)
 
     # Authentification JWT
     JWT_SECRET_KEY: str = "kwan-ai-dev-secret-change-in-production"
