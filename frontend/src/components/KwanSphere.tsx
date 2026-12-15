@@ -6,6 +6,9 @@ import { AlertCircle, Mic, Pause, Play, Send, Sparkles, Square } from "lucide-re
 import { kwanApi } from "@/lib/api";
 import type { VoiceConverseResponse } from "@/lib/types";
 
+const WELCOME_MESSAGE =
+  "Bienvenue !\n\nJe suis AYA, votre assistante intelligente, conçue pour vous accompagner dans l'apprentissage de votre langue maternelle.\n\nAvec moi, vous pourrez découvrir de nouveaux mots, apprendre des expressions, améliorer votre prononciation et pratiquer des conversations dans votre langue.\n\nChoisissez simplement votre langue, activez votre microphone et commençons ensemble cette belle aventure à la découverte de nos langues et de nos cultures.je suis ravie de vous accompagner !";
+
 interface KwanSphereProps {
   audioLevel: number; // 0..1
   isListening: boolean;
@@ -259,13 +262,44 @@ export default function KwanSphere({
 
     if (typeof window !== "undefined" && "speechSynthesis" in window && text) {
       const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = "fr-FR";
-      utter.rate = 0.98;
+      const voices = window.speechSynthesis.getVoices();
+      const frenchVoices = voices.filter((voice) => /^fr(?:-|$)/i.test(voice.lang));
+      const isAfricanFrenchVoice = (voice: SpeechSynthesisVoice) =>
+        /^fr-(CI|SN|CM|ML|BF|GN|CD|TG|NE|GA|BJ)\b/i.test(voice.lang);
+      const isFeminineVoice = (voice: SpeechSynthesisVoice) =>
+        /female|femme|denise|hortense|céline|celine|audrey|amélie|amelie|léa|lea|julie|samantha|zira|fatou|awa|adjoua/i.test(
+          voice.name
+        );
+      const voice =
+        frenchVoices.find((candidate) => isAfricanFrenchVoice(candidate) && isFeminineVoice(candidate)) ||
+        frenchVoices.find(isFeminineVoice) ||
+        frenchVoices.find(isAfricanFrenchVoice) ||
+        frenchVoices[0];
+      if (voice) {
+        utter.voice = voice;
+        utter.lang = voice.lang;
+      } else {
+        utter.lang = "fr-FR";
+      }
+      utter.rate = 0.92;
+      utter.pitch = 1.05;
       utter.onend = () => setSphereSpeaking(false);
       utter.onerror = () => setSphereSpeaking(false);
       setSphereSpeaking(true);
       window.speechSynthesis.speak(utter);
     }
+  };
+
+  const welcomeAya = () => {
+    if (sphereMicActive) {
+      stopSphereConversation();
+      return;
+    }
+    window.dispatchEvent(new Event("kwan-interrupt"));
+    setErrorMsg(null);
+    setLastReply(WELCOME_MESSAGE);
+    setLastAudioUrl(null);
+    speakResponse(WELCOME_MESSAGE);
   };
 
   const stopSphereConversation = () => {
@@ -467,24 +501,23 @@ export default function KwanSphere({
           duration: isProcessing || sphereProcessing ? 1.4 : 0.3,
           repeat: isProcessing || sphereProcessing ? Infinity : 0,
         }}
-        onClick={sphereMicActive ? stopSphereConversation : startSphereConversation}
+        onClick={welcomeAya}
         role="button"
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            if (sphereMicActive) stopSphereConversation();
-            else startSphereConversation();
+            welcomeAya();
           }
         }}
-        title={`Cliquez sur la sphère pour converser avec KWAN IA (${activeLanguageName})`}
+        title="Cliquez sur la sphère pour écouter le message de bienvenue d'AYA"
         className="relative flex cursor-pointer items-center justify-center focus:outline-none"
       >
         <div className="pointer-events-none absolute inset-6 rounded-full border border-[#C6F000]/15" />
         <canvas
           ref={canvasRef}
           className="h-[260px] w-[260px] sm:h-[380px] sm:w-[380px] lg:h-[500px] lg:w-[500px]"
-          aria-label={`Sphère interactive KWAN IA · Cliquez pour converser en ${activeLanguageName}`}
+          aria-label="Sphère interactive AYA · Cliquez pour écouter le message de bienvenue"
         />
       </motion.div>
 
@@ -513,8 +546,8 @@ export default function KwanSphere({
               <>
                 <Mic className="h-3.5 w-3.5" />
                 {sphereSpeaking
-                  ? "Interrompre KWAN et poser une question"
-                  : `Cliquez sur la sphère pour converser (${activeLanguageName})`}
+                  ? "Interrompre AYA et poser une question"
+                  : `Parler avec AYA (${activeLanguageName})`}
               </>
             )}
           </button>
@@ -547,9 +580,9 @@ export default function KwanSphere({
         </div>
 
         <p className="text-xs leading-relaxed text-[#A1A1A1]">
-          Pendant que KWAN parle, appuyez sur le micro pour l&apos;interrompre. Posez votre question
-          en français : le navigateur la transcrit et KWAN répond dès que vous avez fini. La
-          reconnaissance des langues locales est en cours de développement.
+          Cliquez sur la sphère pour écouter le message de bienvenue d&apos;AYA. Activez le micro
+          pour lui poser une question en français : le navigateur la transcrit et AYA répond dès
+          que vous avez fini. La reconnaissance des langues locales est en cours de développement.
         </p>
 
         <label className="inline-flex cursor-pointer items-center gap-2 text-[11px] text-[#A1A1A1]">
