@@ -2,14 +2,17 @@ from functools import lru_cache
 import os
 from pathlib import Path
 from typing import List
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_DEFAULT_JWT_SECRET_KEY = "kwan-ai-dev-secret-change-in-production"
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     APP_NAME: str = "KWAN IA API"
     APP_VERSION: str = "1.1.0"
+    APP_ENV: str = "development"
 
     # Base de données : NEON_DATABASE_URL prioritaire (Neon Serverless PostgreSQL + pgvector),
     # sinon DATABASE_URL, sinon SQLite local pour démarrage sans configuration.
@@ -33,9 +36,12 @@ class Settings(BaseSettings):
         return str(storage_path)
 
     # Authentification JWT
-    JWT_SECRET_KEY: str = "kwan-ai-dev-secret-change-in-production"
+    JWT_SECRET_KEY: str = _DEFAULT_JWT_SECRET_KEY
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 1440
+    BOOTSTRAP_ADMIN_EMAIL: str = ""
+    BOOTSTRAP_ADMIN_PASSWORD: str = ""
+    BOOTSTRAP_ADMIN_NAME: str = "Administrateur KWAN"
 
     # Services vocaux modulaires (interfaces indépendantes)
     ASR_PROVIDER: str = "honest_stub"
@@ -50,6 +56,27 @@ class Settings(BaseSettings):
     LLM_MODEL: str = "gpt-4o-mini"
 
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
+
+    @model_validator(mode="after")
+    def validate_auth_configuration(self):
+        if self.is_production and (
+            self.JWT_SECRET_KEY == _DEFAULT_JWT_SECRET_KEY
+            or len(self.JWT_SECRET_KEY) < 32
+        ):
+            raise ValueError(
+                "En production, JWT_SECRET_KEY doit être un secret aléatoire d'au moins 32 caractères."
+            )
+        if bool(self.BOOTSTRAP_ADMIN_EMAIL) != bool(self.BOOTSTRAP_ADMIN_PASSWORD):
+            raise ValueError(
+                "BOOTSTRAP_ADMIN_EMAIL et BOOTSTRAP_ADMIN_PASSWORD doivent être définis ensemble."
+            )
+        if self.is_production and not self.BOOTSTRAP_ADMIN_EMAIL:
+            raise ValueError(
+                "Les identifiants bootstrap administrateur doivent être configurés en production."
+            )
+        if self.BOOTSTRAP_ADMIN_PASSWORD and len(self.BOOTSTRAP_ADMIN_PASSWORD) < 16:
+            raise ValueError("BOOTSTRAP_ADMIN_PASSWORD doit contenir au moins 16 caractères.")
+        return self
 
     @property
     def effective_database_url(self) -> str:
@@ -85,6 +112,10 @@ class Settings(BaseSettings):
     @property
     def is_neon(self) -> bool:
         return "neon.tech" in self.effective_database_url or bool(self.NEON_DATABASE_URL)
+
+    @property
+    def is_production(self) -> bool:
+        return self.APP_ENV.strip().lower() == "production" or bool(os.environ.get("VERCEL"))
 
 
 @lru_cache

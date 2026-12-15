@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Any, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class DialectVarietyOut(BaseModel):
@@ -208,12 +208,26 @@ class TokenOut(BaseModel):
     user: dict
 
 
+class RegistrationOut(BaseModel):
+    access_token: Optional[str] = None
+    token_type: str = "bearer"
+    user: dict
+    pending_approval: bool = False
+
+
 class UserRegisterIn(BaseModel):
-    email: str
-    full_name: str
-    password: str
+    email: str = Field(min_length=3, max_length=255)
+    full_name: str = Field(min_length=1, max_length=160)
+    password: str = Field(min_length=12, max_length=72)
     role: str = "learner"
     preferred_language_slug: str = "tagbana"
+
+    @field_validator("password")
+    @classmethod
+    def validate_password_bytes(cls, password: str) -> str:
+        if len(password.encode("utf-8")) > 72:
+            raise ValueError("Le mot de passe ne peut pas dépasser 72 octets.")
+        return password
 
 
 class UserLoginIn(BaseModel):

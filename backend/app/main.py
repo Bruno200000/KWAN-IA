@@ -10,7 +10,7 @@ from sqlalchemy.exc import OperationalError
 from app.config import get_settings
 from app.database import Base, SessionLocal, engine, ensure_pgvector_ready
 from app.routers import admin, auth, chat, health, languages, learning, voice
-from app.seed import seed_database
+from app.seed import deactivate_demo_accounts, ensure_bootstrap_admin, seed_database
 from app.services.storage import get_storage_service
 
 settings = get_settings()
@@ -31,11 +31,14 @@ async def lifespan(_: FastAPI):
         Base.metadata.create_all(bind=engine)
         if settings.is_postgres:
             ensure_pgvector_ready()
-        db = SessionLocal()
-        try:
+    db = SessionLocal()
+    try:
+        if not already_seeded:
             seed_database(db)
-        finally:
-            db.close()
+        deactivate_demo_accounts(db)
+        ensure_bootstrap_admin(db)
+    finally:
+        db.close()
     yield
 
 

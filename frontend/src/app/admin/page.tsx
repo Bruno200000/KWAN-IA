@@ -230,6 +230,16 @@ export default function AdminPage() {
     }
   };
 
+  const approveContributor = async (userId: string) => {
+    try {
+      await kwanApi.adminActivateContributor(userId);
+      setFeedback("Compte contributeur activé.");
+      await refreshAdminData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Activation du compte impossible.");
+    }
+  };
+
   if (!user || (user.role !== "admin" && user.role !== "contributor")) {
     return (
       <div className="min-h-screen bg-[#080A08] text-white">
@@ -947,9 +957,25 @@ export default function AdminPage() {
                       <p className="text-sm font-semibold text-white">{u.full_name as string}</p>
                       <p className="text-xs text-[#A1A1A1]">{u.email as string}</p>
                     </div>
-                    <span className="rounded-full border border-white/15 px-3 py-1 font-mono text-[11px] text-[#C6F000]">
-                      {u.role as string}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full border border-white/15 px-3 py-1 font-mono text-[11px] text-[#C6F000]">
+                        {u.role as string}
+                      </span>
+                      {u.role === "contributor" && u.is_active === false && (
+                        <>
+                          <span className="text-[11px] text-amber-200">En attente</span>
+                          {user.role === "admin" && (
+                            <button
+                              type="button"
+                              onClick={() => approveContributor(String(u.id))}
+                              className="rounded-full bg-[#C6F000] px-3 py-1 text-[11px] font-semibold text-[#080A08]"
+                            >
+                              Approuver
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>

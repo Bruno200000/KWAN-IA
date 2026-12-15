@@ -51,9 +51,9 @@ export default function Navbar() {
     { label: "Accueil", href: "/" },
     { label: "Découvrir les langues", href: "/#langues" },
     { label: "Apprendre", href: "/apprendre" },
+    { label: "Assistant IA", href: "/assistant" },
     { label: "Notre mission", href: "/#mission" },
     { label: "Connexion", href: "/connexion" },
-    { label: "Connexion admin", href: "/admin/connexion" },
   ];
 
   return (
@@ -81,19 +81,13 @@ export default function Navbar() {
                   active ? "text-[#C6F000]" : "text-[#A1A1A1] hover:text-white"
                 }`}
               >
-                {item.label === "Connexion" && user ? user.full_name.split(" ")[0] : item.label}
+                <span className="inline-flex items-center gap-1.5">
+                  {item.label === "Assistant IA" && <Sparkles className="h-3.5 w-3.5 text-[#C6F000]" />}
+                  {item.label === "Connexion" && user ? user.full_name.split(" ")[0] : item.label}
+                </span>
               </Link>
             );
           })}
-          <Link
-            href="/assistant"
-            className={`inline-flex items-center gap-1.5 text-sm font-medium transition-colors ${
-              pathname === "/assistant" ? "text-[#C6F000]" : "text-[#A1A1A1] hover:text-white"
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5 text-[#C6F000]" />
-            Assistant IA
-          </Link>
           {user && (user.role === "admin" || user.role === "contributor") && (
             <Link
               href="/admin"
@@ -136,16 +130,12 @@ export default function Navbar() {
                 onClick={() => setMobileOpen(false)}
                 className="text-base font-medium text-white/90 hover:text-[#C6F000]"
               >
-                {item.label}
+                <span className="inline-flex items-center gap-2">
+                  {item.label === "Assistant IA" && <Sparkles className="h-4 w-4 text-[#C6F000]" />}
+                  {item.label}
+                </span>
               </Link>
             ))}
-            <Link
-              href="/assistant"
-              onClick={() => setMobileOpen(false)}
-              className="text-base font-medium text-white/90 hover:text-[#C6F000]"
-            >
-              Assistant conversationnel KWAN
-            </Link>
             <Link
               href="/langues"
               onClick={() => setMobileOpen(false)}

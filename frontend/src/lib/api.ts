@@ -4,6 +4,7 @@ import type {
   LanguageSummary,
   Lesson,
   Quiz,
+  RegistrationResponse,
   UserProfile,
   VocabularyEntry,
   VoiceConverseResponse,
@@ -178,10 +179,10 @@ export const kwanApi = {
     email: string;
     full_name: string;
     password: string;
-    role?: string;
+    role?: "learner" | "contributor";
     preferred_language_slug?: string;
   }) =>
-    apiFetch<{ access_token: string; user: UserProfile }>("/api/auth/register", {
+    apiFetch<RegistrationResponse>("/api/auth/register", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
@@ -199,6 +200,8 @@ export const kwanApi = {
     apiFetch("/api/admin/sources", { method: "POST", body: JSON.stringify(payload) }),
   adminCreateContributor: (payload: Record<string, unknown>) =>
     apiFetch("/api/admin/contributors", { method: "POST", body: JSON.stringify(payload) }),
+  adminActivateContributor: (userId: string) =>
+    apiFetch(`/api/admin/users/${encodeURIComponent(userId)}/activate`, { method: "PATCH" }),
   adminCreateGrammar: (payload: Record<string, unknown>) =>
     apiFetch("/api/admin/grammar", { method: "POST", body: JSON.stringify(payload) }),
   adminUploadAudio: (form: FormData) =>

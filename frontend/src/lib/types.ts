@@ -166,3 +166,9 @@ export interface UserProfile {
   role: "learner" | "contributor" | "admin";
   preferred_language_slug: string;
 }
+
+export interface RegistrationResponse {
+  access_token: string | null;
+  pending_approval: boolean;
+  user: UserProfile;
+}

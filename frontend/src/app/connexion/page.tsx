@@ -19,20 +19,40 @@ export default function ConnexionPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
-  const [role, setRole] = useState("learner");
+  const [role, setRole] = useState<"learner" | "contributor">("learner");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const currentUser = useStoredUser();
 
   const submitAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     setLoading(true);
     try {
-      const res =
-        mode === "login"
-          ? await kwanApi.login(email, password)
-          : await kwanApi.register({ email, full_name: fullName, password, role });
+      if (mode === "register") {
+        const result = await kwanApi.register({
+          email,
+          full_name: fullName,
+          password,
+          role,
+        });
+        if (result.pending_approval) {
+          setNotice(
+            "Votre demande de compte contributeur a été enregistrée. Un administrateur doit l'approuver avant votre première connexion."
+          );
+          return;
+        }
+        if (!result.access_token) {
+          throw new Error("La création du compte n'a pas retourné de session valide.");
+        }
+        setAuthSession(result.access_token, result.user);
+        router.push(result.user.role === "contributor" ? "/admin" : "/apprendre");
+        return;
+      }
+
+      const res = await kwanApi.login(email, password);
       if (res.user.role === "admin") {
         setError("Les administrateurs doivent utiliser la page de connexion dédiée.");
         return;
@@ -48,6 +68,7 @@ export default function ConnexionPage() {
 
   const quickDemoLogin = async (demoEmail: string, demoPassword: string) => {
     setError(null);
+    setNotice(null);
     setLoading(true);
     try {
       const res = await kwanApi.login(demoEmail, demoPassword);
@@ -115,7 +136,11 @@ export default function ConnexionPage() {
               </h1>
               <button
                 type="button"
-                onClick={() => setMode(mode === "login" ? "register" : "login")}
+                onClick={() => {
+                  setMode(mode === "login" ? "register" : "login");
+                  setError(null);
+                  setNotice(null);
+                }}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#C6F000] hover:underline"
               >
                 <UserPlus className="h-3.5 w-3.5" />
@@ -155,11 +180,18 @@ export default function ConnexionPage() {
                 <input
                   type="password"
                   required
+                  minLength={mode === "register" ? 12 : undefined}
+                  maxLength={mode === "register" ? 72 : undefined}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   className="w-full rounded-2xl border border-white/15 bg-[#080A08] px-4 py-3 text-sm text-white outline-none focus:border-[#C6F000]"
                 />
+                {mode === "register" && (
+                  <p className="mt-1 text-[11px] text-[#A1A1A1]">
+                    12 caractères minimum.
+                  </p>
+                )}
               </div>
 
               {mode === "register" && (
@@ -167,15 +199,30 @@ export default function ConnexionPage() {
                   <label className="mb-1.5 block text-xs text-[#A1A1A1]">Profil</label>
                   <select
                     value={role}
-                    onChange={(e) => setRole(e.target.value)}
+                    onChange={(e) =>
+                      setRole(e.target.value === "contributor" ? "contributor" : "learner")
+                    }
                     className="w-full rounded-2xl border border-white/15 bg-[#080A08] px-4 py-3 text-sm text-white outline-none focus:border-[#C6F000]"
                   >
                     <option value="learner">Apprenant</option>
                     <option value="contributor">Contributeur locuteur natif</option>
                   </select>
+                  {role === "contributor" && (
+                    <p className="mt-1 text-[11px] leading-relaxed text-[#A1A1A1]">
+                      L&apos;accès contributeur est activé après approbation par un administrateur.
+                    </p>
+                  )}
                 </div>
               )}
 
+              {notice && (
+                <p
+                  role="status"
+                  className="rounded-xl border border-[#C6F000]/30 bg-[#C6F000]/10 px-4 py-2.5 text-xs text-[#E8FFA0]"
+                >
+                  {notice}
+                </p>
+              )}
               {error && (
                 <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200">
                   {error}
@@ -195,28 +242,29 @@ export default function ConnexionPage() {
               </button>
             </form>
 
-            {/* Accès rapides de démonstration */}
-            <div className="mt-8 border-t border-white/10 pt-5">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#A1A1A1]">
-                Comptes de démonstration immédiate
-              </p>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => quickDemoLogin("apprenant@kwan.ai", "kwan-learn-2026")}
-                  className="rounded-2xl border border-white/10 bg-[#080A08] px-3 py-2 text-xs text-white hover:border-[#C6F000]"
-                >
-                  Apprenant
-                </button>
-                <button
-                  type="button"
-                  onClick={() => quickDemoLogin("contributeur@kwan.ai", "kwan-contrib-2026")}
-                  className="rounded-2xl border border-white/10 bg-[#080A08] px-3 py-2 text-xs text-white hover:border-[#C6F000]"
-                >
-                  Contributeur
-                </button>
+            {process.env.NODE_ENV !== "production" && (
+              <div className="mt-8 border-t border-white/10 pt-5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#A1A1A1]">
+                  Comptes de démonstration locale
+                </p>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => quickDemoLogin("apprenant@kwan.ai", "kwan-learn-2026")}
+                    className="rounded-2xl border border-white/10 bg-[#080A08] px-3 py-2 text-xs text-white hover:border-[#C6F000]"
+                  >
+                    Apprenant
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => quickDemoLogin("contributeur@kwan.ai", "kwan-contrib-2026")}
+                    className="rounded-2xl border border-white/10 bg-[#080A08] px-3 py-2 text-xs text-white hover:border-[#C6F000]"
+                  >
+                    Contributeur
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="mt-5 text-center">
               <Link

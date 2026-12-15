@@ -20,7 +20,7 @@ from app.models import (
     VocabularyEntry,
     WorkflowStatus,
 )
-from app.routers.auth import require_admin
+from app.routers.auth import require_admin, require_administrator
 from app.schemas import (
     ContributorCreateIn,
     DocumentarySourceCreateIn,
@@ -241,6 +241,37 @@ def get_admin_overview(
             for lg in recent_logs
         ],
     }
+
+
+@router.patch("/users/{user_id}/activate")
+def activate_contributor_account(
+    user_id: str,
+    _: User = Depends(require_administrator),
+    db: Session = Depends(get_db),
+):
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Compte introuvable.")
+    if user.role != "contributor":
+        raise HTTPException(
+            status_code=400,
+            detail="Seuls les comptes contributeur peuvent être activés ici.",
+        )
+
+    contributor = db.query(Contributor).filter(Contributor.user_id == user.id).first()
+    if contributor:
+        contributor.is_verified = True
+    else:
+        db.add(
+            Contributor(
+                user_id=user.id,
+                full_name=user.full_name,
+                is_verified=True,
+            )
+        )
+    user.is_active = True
+    db.commit()
+    return {"id": user.id, "role": user.role, "is_active": user.is_active}
 
 
 @router.post("/languages")

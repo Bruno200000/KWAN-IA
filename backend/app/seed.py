@@ -5,6 +5,7 @@ import wave
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.models import (
     AudioRecording,
     Contributor,
@@ -24,6 +25,11 @@ from app.services.rag import compute_text_embedding
 from app.services.storage import get_storage_service
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+_DEMO_CREDENTIALS = {
+    "admin@kwan.ai": "kwan-admin-2026",
+    "contributeur@kwan.ai": "kwan-contrib-2026",
+    "apprenant@kwan.ai": "kwan-learn-2026",
+}
 
 
 def _generate_warm_chime_wav(freq_hz: float = 432.0, duration_s: float = 0.65) -> bytes:
@@ -53,6 +59,66 @@ def seed_database(db: Session) -> None:
     if db.query(Language).count() == 0:
         _seed_initial_core(db)
     _ensure_baoule_and_bete(db)
+
+
+def deactivate_demo_accounts(db: Session) -> None:
+    if not get_settings().is_production:
+        return
+
+    changed = False
+    for email, password in _DEMO_CREDENTIALS.items():
+        user = db.query(User).filter(User.email == email).first()
+        if user and user.is_active and pwd_context.verify(password, user.password_hash):
+            user.is_active = False
+            changed = True
+
+    verified_user_ids = {
+        row[0]
+        for row in db.query(Contributor.user_id)
+        .filter(Contributor.user_id.is_not(None), Contributor.is_verified.is_(True))
+        .all()
+    }
+    active_contributors = (
+        db.query(User)
+        .filter(User.role == "contributor", User.is_active.is_(True))
+        .all()
+    )
+    for user in active_contributors:
+        if user.id not in verified_user_ids:
+            user.is_active = False
+            changed = True
+
+    if changed:
+        db.commit()
+
+
+def ensure_bootstrap_admin(db: Session) -> None:
+    settings = get_settings()
+    if not settings.is_production or not settings.BOOTSTRAP_ADMIN_EMAIL:
+        return
+
+    email = settings.BOOTSTRAP_ADMIN_EMAIL.lower().strip()
+    user = db.query(User).filter(User.email == email).first()
+    if user:
+        if user.role != "admin":
+            raise RuntimeError("Le compte bootstrap configuré existe avec un rôle non administrateur.")
+        if not user.is_active:
+            user.full_name = settings.BOOTSTRAP_ADMIN_NAME.strip()
+            user.password_hash = pwd_context.hash(settings.BOOTSTRAP_ADMIN_PASSWORD)
+            user.is_active = True
+            db.commit()
+        return
+
+    db.add(
+        User(
+            email=email,
+            full_name=settings.BOOTSTRAP_ADMIN_NAME.strip(),
+            password_hash=pwd_context.hash(settings.BOOTSTRAP_ADMIN_PASSWORD),
+            role="admin",
+            preferred_language_slug="tagbana",
+        )
+    )
+    db.commit()
 
 
 def _ensure_baoule_and_bete(db: Session) -> None:
@@ -206,30 +272,42 @@ def _ensure_baoule_and_bete(db: Session) -> None:
 
 
 def _seed_initial_core(db: Session) -> None:
-
-    # 1. Utilisateurs par défaut (apprenant, contributeur, administrateur)
-    admin_user = User(
-        email="admin@kwan.ai",
-        full_name="Aya Coulibaly (Admin KWAN)",
-        password_hash=pwd_context.hash("kwan-admin-2026"),
-        role="admin",
-        preferred_language_slug="tagbana",
-    )
-    contributor_user = User(
-        email="contributeur@kwan.ai",
-        full_name="Zié Ouattara (Locuteur Katiola)",
-        password_hash=pwd_context.hash("kwan-contrib-2026"),
-        role="contributor",
-        preferred_language_slug="tagbana",
-    )
-    learner_user = User(
-        email="apprenant@kwan.ai",
-        full_name="Gnélé Koné (Apprenante)",
-        password_hash=pwd_context.hash("kwan-learn-2026"),
-        role="learner",
-        preferred_language_slug="tagbana",
-    )
-    db.add_all([admin_user, contributor_user, learner_user])
+    settings = get_settings()
+    contributor_user = None
+    if settings.is_production:
+        admin_user = User(
+            email=settings.BOOTSTRAP_ADMIN_EMAIL.lower().strip(),
+            full_name=settings.BOOTSTRAP_ADMIN_NAME.strip(),
+            password_hash=pwd_context.hash(settings.BOOTSTRAP_ADMIN_PASSWORD),
+            role="admin",
+            preferred_language_slug="tagbana",
+        )
+        db.add(admin_user)
+    else:
+        admin_user = User(
+            email="admin@kwan.ai",
+            full_name="Aya Coulibaly (Admin KWAN)",
+            password_hash=pwd_context.hash(_DEMO_CREDENTIALS["admin@kwan.ai"]),
+            role="admin",
+            preferred_language_slug="tagbana",
+        )
+        contributor_user = User(
+            email="contributeur@kwan.ai",
+            full_name="Zié Ouattara (Locuteur Katiola)",
+            password_hash=pwd_context.hash(_DEMO_CREDENTIALS["contributeur@kwan.ai"]),
+            role="contributor",
+            preferred_language_slug="tagbana",
+        )
+        learner_user = User(
+            email="apprenant@kwan.ai",
+            full_name="Gnélé Koné (Apprenante)",
+            password_hash=pwd_context.hash(_DEMO_CREDENTIALS["apprenant@kwan.ai"]),
+            role="learner",
+            preferred_language_slug="tagbana",
+        )
+        db.add_all(
+            [admin_user, contributor_user, learner_user]
+        )
     db.flush()
 
     # 2. Langues de Côte d'Ivoire (données géographiques et linguistiques vérifiées)
@@ -399,7 +477,7 @@ def _seed_initial_core(db: Session) -> None:
 
     # 4. Contributeurs & Sources documentaires
     contrib_katiola = Contributor(
-        user_id=contributor_user.id,
+        user_id=contributor_user.id if contributor_user else None,
         full_name="Zié Ouattara",
         language_id=tagbana.id,
         variety_id=var_katiola.id,

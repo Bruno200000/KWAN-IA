@@ -96,6 +96,49 @@ def test_registration_persists_user_and_allows_login(client: TestClient, role: s
     registered_user = registration.json()["user"]
     assert registered_user["role"] == role
 
+    if role == "contributor":
+        assert registration.json()["pending_approval"] is True
+        assert registration.json()["access_token"] is None
+        pending_login = client.post(
+            "/api/auth/login",
+            json={"email": email, "password": password},
+        )
+        assert pending_login.status_code == 403
+
+        contributor_login = client.post(
+            "/api/auth/login",
+            json={"email": "contributeur@kwan.ai", "password": "kwan-contrib-2026"},
+        )
+        contributor_headers = {
+            "Authorization": f"Bearer {contributor_login.json()['access_token']}"
+        }
+        denied_approval = client.patch(
+            f"/api/admin/users/{registered_user['id']}/activate",
+            headers=contributor_headers,
+        )
+        assert denied_approval.status_code == 403
+
+        admin_login = client.post(
+            "/api/auth/login",
+            json={"email": "admin@kwan.ai", "password": "kwan-admin-2026"},
+        )
+        admin_headers = {"Authorization": f"Bearer {admin_login.json()['access_token']}"}
+        approval = client.patch(
+            f"/api/admin/users/{registered_user['id']}/activate",
+            headers=admin_headers,
+        )
+        assert approval.status_code == 200
+        assert approval.json()["is_active"] is True
+        contributor_records = client.get(
+            "/api/admin/overview",
+            headers=admin_headers,
+        ).json()["contributors"]
+        assert any(
+            contributor["full_name"] == registered_user["full_name"]
+            and contributor["is_verified"]
+            for contributor in contributor_records
+        )
+
     login = client.post(
         "/api/auth/login",
         json={
@@ -113,6 +156,111 @@ def test_registration_persists_user_and_allows_login(client: TestClient, role: s
     assert me.status_code == 200
     assert me.json()["authenticated"] is True
     assert me.json()["user"] == registered_user
+
+
+def test_login_rate_limits_repeated_invalid_credentials(client: TestClient):
+    payload = {"email": "guessing@example.com", "password": "incorrect"}
+    for _ in range(5):
+        response = client.post("/api/auth/login", json=payload)
+        assert response.status_code == 401
+
+    limited = client.post("/api/auth/login", json=payload)
+    assert limited.status_code == 429
+    assert limited.headers["Retry-After"] == "900"
+
+
+def test_public_registration_cannot_grant_admin_role(client: TestClient):
+    registration = client.post(
+        "/api/auth/register",
+        json={
+            "email": "self-assigned-admin@example.com",
+            "full_name": "Self Assigned",
+            "password": "un-mot-de-passe-solide",
+            "role": "admin",
+        },
+    )
+    assert registration.status_code == 200
+    assert registration.json()["user"]["role"] == "learner"
+    assert registration.json()["pending_approval"] is False
+
+
+def test_production_settings_reject_default_jwt_secret():
+    from pydantic import ValidationError
+
+    from app.config import Settings
+
+    with pytest.raises(ValidationError):
+        Settings(
+            APP_ENV="production",
+            JWT_SECRET_KEY="kwan-ai-dev-secret-change-in-production",
+            BOOTSTRAP_ADMIN_EMAIL="admin@example.com",
+            BOOTSTRAP_ADMIN_PASSWORD="Correct-Horse-Battery",
+        )
+    settings = Settings(
+        APP_ENV="production",
+        JWT_SECRET_KEY="random-secret-" * 3,
+        BOOTSTRAP_ADMIN_EMAIL="admin@example.com",
+        BOOTSTRAP_ADMIN_PASSWORD="Correct-Horse-Battery",
+    )
+    assert settings.is_production is True
+
+
+def test_production_disables_default_and_unapproved_contributor_accounts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.config import Settings
+    from app.database import Base
+    from app.models import Contributor, User
+    from app.seed import deactivate_demo_accounts, pwd_context
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'auth-hardening.db'}")
+    Base.metadata.create_all(bind=engine)
+    with Session(engine) as db:
+        demo_admin = User(
+            email="admin@kwan.ai",
+            full_name="Demo Admin",
+            password_hash=pwd_context.hash("kwan-admin-2026"),
+            role="admin",
+        )
+        legacy_contributor = User(
+            email="legacy-contributor@example.com",
+            full_name="Legacy Contributor",
+            password_hash=pwd_context.hash("secure-contributor-password"),
+            role="contributor",
+        )
+        approved_contributor = User(
+            email="approved-contributor@example.com",
+            full_name="Approved Contributor",
+            password_hash=pwd_context.hash("secure-approved-password"),
+            role="contributor",
+        )
+        db.add_all([demo_admin, legacy_contributor, approved_contributor])
+        db.flush()
+        db.add(
+            Contributor(
+                user_id=approved_contributor.id,
+                full_name=approved_contributor.full_name,
+                is_verified=True,
+            )
+        )
+        db.commit()
+
+        production_settings = Settings(
+            APP_ENV="production",
+            JWT_SECRET_KEY="production-jwt-secret-" * 2,
+            BOOTSTRAP_ADMIN_EMAIL="bootstrap-admin@example.com",
+            BOOTSTRAP_ADMIN_PASSWORD="Correct-Horse-Battery",
+        )
+        monkeypatch.setattr("app.seed.get_settings", lambda: production_settings)
+        deactivate_demo_accounts(db)
+
+        assert db.query(User).filter_by(email="admin@kwan.ai").one().is_active is False
+        assert db.query(User).filter_by(email=legacy_contributor.email).one().is_active is False
+        assert db.query(User).filter_by(email=approved_contributor.email).one().is_active is True
+    engine.dispose()
 
 
 def test_rag_verified_and_unverified_honesty(client: TestClient):
