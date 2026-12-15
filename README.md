@@ -25,6 +25,9 @@ npm.cmd run dev
 Ouvrir http://localhost:3000.
 
 ## Comptes de démonstration
-- Administrateur : `admin@kwan.ai` / `kwan-admin-2026`
-- Contributeur natif : `contributeur@kwan.ai` / `kwan-contrib-2026`
-- Apprenant : `apprenant@kwan.ai` / `kwan-learn-2026`
+- Administrateur : `admin@kwan.ai` / `kwan-admin-2026` — connexion sur `/admin/connexion`
+- Contributeur natif : `contributeur@kwan.ai` / `kwan-contrib-2026` — connexion sur `/connexion`
+- Apprenant : `apprenant@kwan.ai` / `kwan-learn-2026` — connexion sur `/connexion`
+
+Les inscriptions apprenant et contributeur sont enregistrées dans la base de données configurée
+par `NEON_DATABASE_URL` ou `DATABASE_URL`.

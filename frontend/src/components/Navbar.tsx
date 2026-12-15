@@ -53,6 +53,7 @@ export default function Navbar() {
     { label: "Apprendre", href: "/apprendre" },
     { label: "Notre mission", href: "/#mission" },
     { label: "Connexion", href: "/connexion" },
+    { label: "Connexion admin", href: "/admin/connexion" },
   ];
 
   return (
@@ -152,13 +153,15 @@ export default function Navbar() {
             >
               Base de connaissances
             </Link>
-            <Link
-              href="/admin"
-              onClick={() => setMobileOpen(false)}
-              className="text-base font-medium text-[#A1A1A1] hover:text-[#C6F000]"
-            >
-              Espace Administrateur
-            </Link>
+            {user && (user.role === "admin" || user.role === "contributor") && (
+              <Link
+                href="/admin"
+                onClick={() => setMobileOpen(false)}
+                className="text-base font-medium text-[#A1A1A1] hover:text-[#C6F000]"
+              >
+                Tableau de bord contributeur
+              </Link>
+            )}
             <Link
               href="/apprendre"
               onClick={() => setMobileOpen(false)}

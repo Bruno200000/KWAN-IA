@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import {
@@ -32,8 +33,12 @@ export default function ConnexionPage() {
         mode === "login"
           ? await kwanApi.login(email, password)
           : await kwanApi.register({ email, full_name: fullName, password, role });
+      if (res.user.role === "admin") {
+        setError("Les administrateurs doivent utiliser la page de connexion dédiée.");
+        return;
+      }
       setAuthSession(res.access_token, res.user);
-      router.push(res.user.role === "admin" || res.user.role === "contributor" ? "/admin" : "/apprendre");
+      router.push(res.user.role === "contributor" ? "/admin" : "/apprendre");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Échec de l'authentification.");
     } finally {
@@ -46,8 +51,12 @@ export default function ConnexionPage() {
     setLoading(true);
     try {
       const res = await kwanApi.login(demoEmail, demoPassword);
+      if (res.user.role === "admin") {
+        setError("Les administrateurs doivent utiliser la page de connexion dédiée.");
+        return;
+      }
       setAuthSession(res.access_token, res.user);
-      router.push(res.user.role === "admin" || res.user.role === "contributor" ? "/admin" : "/apprendre");
+      router.push(res.user.role === "contributor" ? "/admin" : "/apprendre");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erreur de connexion démo.");
     } finally {
@@ -191,7 +200,7 @@ export default function ConnexionPage() {
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#A1A1A1]">
                 Comptes de démonstration immédiate
               </p>
-              <div className="mt-3 grid gap-2 sm:grid-cols-3">
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
                 <button
                   type="button"
                   onClick={() => quickDemoLogin("apprenant@kwan.ai", "kwan-learn-2026")}
@@ -206,14 +215,16 @@ export default function ConnexionPage() {
                 >
                   Contributeur
                 </button>
-                <button
-                  type="button"
-                  onClick={() => quickDemoLogin("admin@kwan.ai", "kwan-admin-2026")}
-                  className="rounded-2xl border border-[#C6F000]/35 bg-[#151815] px-3 py-2 text-xs font-semibold text-[#C6F000] hover:bg-[#C6F000] hover:text-[#080A08]"
-                >
-                  Administrateur
-                </button>
               </div>
+            </div>
+
+            <div className="mt-5 text-center">
+              <Link
+                href="/admin/connexion"
+                className="text-xs font-semibold text-[#A1A1A1] transition hover:text-[#C6F000]"
+              >
+                Vous êtes administrateur ? Accéder à la connexion dédiée
+              </Link>
             </div>
           </div>
         )}

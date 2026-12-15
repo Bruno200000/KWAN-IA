@@ -239,15 +239,23 @@ export default function AdminPage() {
             <ShieldCheck className="mx-auto h-10 w-10 text-[#C6F000]" />
             <h1 className="font-display text-2xl font-bold">Espace Administrateur KWAN</h1>
             <p className="text-sm text-[#A1A1A1]">
-              Connectez-vous avec un compte Administrateur ou Contributeur pour gérer les langues,
-              valider les traductions et publier le corpus.
+              Les administrateurs et les contributeurs disposent de pages de connexion distinctes
+              pour gérer les langues, valider les traductions et publier le corpus.
             </p>
-            <Link
-              href="/connexion"
-              className="inline-flex rounded-full bg-[#C6F000] px-6 py-3 text-xs font-bold text-[#080A08]"
-            >
-              SE CONNECTER
-            </Link>
+            <div className="flex flex-wrap justify-center gap-3">
+              <Link
+                href="/admin/connexion"
+                className="inline-flex rounded-full bg-[#C6F000] px-6 py-3 text-xs font-bold text-[#080A08]"
+              >
+                CONNEXION ADMINISTRATEUR
+              </Link>
+              <Link
+                href="/connexion"
+                className="inline-flex rounded-full border border-white/15 px-6 py-3 text-xs font-bold text-white"
+              >
+                CONNEXION CONTRIBUTEUR
+              </Link>
+            </div>
           </div>
         </main>
         <Footer />

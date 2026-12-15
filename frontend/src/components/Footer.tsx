@@ -41,11 +41,6 @@ export default function Footer() {
                   Assistant KWAN
                 </Link>
               </li>
-              <li>
-                <Link href="/admin" className="hover:text-[#C6F000] transition-colors">
-                  Espace Administrateur
-                </Link>
-              </li>
             </ul>
           </div>
 
@@ -76,7 +71,7 @@ export default function Footer() {
         <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-white/10 pt-8 text-xs text-[#A1A1A1] sm:flex-row sm:items-center">
           <p>© 2026 KWAN AI. Tous droits réservés.</p>
           <p className="font-mono text-[11px] text-[#A1A1A1]/80">
-            Côte d&apos;Ivoire · Priorité Tagbana (Hambol)
+            Côte d&apos;Ivoire
           </p>
         </div>
       </div>

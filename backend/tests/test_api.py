@@ -79,6 +79,42 @@ def test_health_and_seeded_languages(client: TestClient):
     assert len(tagbana["varieties"]) >= 5
 
 
+@pytest.mark.parametrize("role", ["learner", "contributor"])
+def test_registration_persists_user_and_allows_login(client: TestClient, role: str):
+    email = f"nouveau.{role}@example.com"
+    password = "un-mot-de-passe-solide"
+    registration = client.post(
+        "/api/auth/register",
+        json={
+            "email": email,
+            "full_name": "Nouvel Utilisateur",
+            "password": password,
+            "role": role,
+        },
+    )
+    assert registration.status_code == 200
+    registered_user = registration.json()["user"]
+    assert registered_user["role"] == role
+
+    login = client.post(
+        "/api/auth/login",
+        json={
+            "email": email.upper(),
+            "password": password,
+        },
+    )
+    assert login.status_code == 200
+    assert login.json()["user"] == registered_user
+
+    me = client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+    )
+    assert me.status_code == 200
+    assert me.json()["authenticated"] is True
+    assert me.json()["user"] == registered_user
+
+
 def test_rag_verified_and_unverified_honesty(client: TestClient):
     # Verified Tagbana greeting
     res_ok = client.post(
