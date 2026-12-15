@@ -7,7 +7,7 @@ import { kwanApi } from "@/lib/api";
 import type { VoiceConverseResponse } from "@/lib/types";
 
 const WELCOME_MESSAGE =
-  "Bienvenue !\n\nJe suis AYA, votre assistante intelligente, conçue pour vous accompagner dans l'apprentissage de votre langue maternelle.\n\nAvec moi, vous pourrez découvrir de nouveaux mots, apprendre des expressions, améliorer votre prononciation et pratiquer des conversations dans votre langue.\n\nChoisissez simplement votre langue, activez votre microphone et commençons ensemble cette belle aventure à la découverte de nos langues et de nos cultures.je suis ravie de vous accompagner !";
+  "Bienvenue !\n\nJe suis AYA, votre assistante intelligente, conçue pour vous accompagner dans l'apprentissage de votre langue maternelle.\n\nAvec moi, vous pourrez découvrir de nouveaux mots, apprendre des expressions, améliorer votre prononciation et pratiquer des conversations dans votre langue.\n\nChoisissez simplement votre langue, activez votre microphone et commençons ensemble cette belle aventure à la découverte de nos langues et de nos cultures,je suis ravie de vous accompagner !";
 
 interface KwanSphereProps {
   audioLevel: number; // 0..1
